@@ -67,6 +67,49 @@ const toLocalDateTimeInput = (value: string | null): string => {
   return local.toISOString().slice(0, 16);
 };
 
+const NOTIFY_DAYS_OPTIONS = [1, 3, 5, 7, 10, 15, 30] as const;
+const NOTIFY_NONE = "none";
+const DEFAULT_NOTIFY_DAYS = "5";
+const DAY_MS = 86_400_000;
+const MADRID_TZ = "Europe/Madrid";
+
+const notifyDaysLabel = (days: number) =>
+  `${days} ${days === 1 ? "día" : "días"} antes`;
+
+/** Días (redondeados hacia arriba) que faltan desde ahora hasta el vencimiento. */
+const daysUntil = (local_datetime: string): number => {
+  const diff = new Date(local_datetime).getTime() - Date.now();
+  return Number.isNaN(diff) ? 0 : Math.ceil(diff / DAY_MS);
+};
+
+/** Si la opción ya no cabe antes del vencimiento, cae a la mayor válida (o sin aviso). */
+const resolveNotifyValue = (value: string, max_days: number): string => {
+  if (value === NOTIFY_NONE || Number(value) <= max_days) return value;
+  const valid = NOTIFY_DAYS_OPTIONS.filter((days) => days <= max_days);
+  return valid.length ? String(valid[valid.length - 1]) : NOTIFY_NONE;
+};
+
+/** Clave YYYY-MM-DD en hora de Madrid, para comparar días naturales. */
+const madridDateKey = (date: Date) =>
+  date.toLocaleDateString("en-CA", { timeZone: MADRID_TZ });
+
+const formatLongDate = (date: Date) =>
+  date.toLocaleDateString("es-ES", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: MADRID_TZ,
+  });
+
+const notifyHelperText = (local_datetime: string, days: number): string => {
+  const notify_at = new Date(new Date(local_datetime).getTime() - days * DAY_MS);
+  if (madridDateKey(notify_at) <= madridDateKey(new Date())) {
+    return "Se avisará en el próximo envío diario (09:00)";
+  }
+  return `Se avisará el ${formatLongDate(notify_at)} a las 09:00 (hora de Madrid)`;
+};
+
 /** Prellena el concesionario con lo que ya sabemos del perfil (todo editable). */
 const dealershipDefaultsFromProfile = (
   profile: Profile,
@@ -95,6 +138,7 @@ export function PlanAccessGrantDialog({
   const [plan_id, setPlanId] = useState<string>();
   const [expires_at, setExpiresAt] = useState<string>();
   const [reason, setReason] = useState<string>();
+  const [notify_days_before, setNotifyDaysBefore] = useState<string>();
   const [is_saving, setIsSaving] = useState(false);
   const [is_revoking, setIsRevoking] = useState(false);
 
@@ -122,6 +166,28 @@ export function PlanAccessGrantDialog({
     expires_at ?? toLocalDateTimeInput(current_grant?.expires_at ?? null);
   const selected_reason = reason ?? current_grant?.reason ?? "";
 
+  const grant_notify_value = current_grant
+    ? current_grant.notify_days_before !== null
+      ? String(current_grant.notify_days_before)
+      : current_grant.expires_at
+        ? NOTIFY_NONE
+        : DEFAULT_NOTIFY_DAYS
+    : DEFAULT_NOTIFY_DAYS;
+  const max_notify_days = selected_expires_at
+    ? daysUntil(selected_expires_at)
+    : 0;
+  const selected_notify = resolveNotifyValue(
+    notify_days_before ?? grant_notify_value,
+    max_notify_days,
+  );
+  const notify_items = [
+    { label: "Sin aviso", value: NOTIFY_NONE },
+    ...NOTIFY_DAYS_OPTIONS.map((days) => ({
+      label: notifyDaysLabel(days),
+      value: String(days),
+    })),
+  ];
+
   const existing_dealership = profile.dealership ?? null;
   const is_dealership_plan = selected_plan?.audience === "dealership";
   const must_create_dealership = is_dealership_plan && !existing_dealership;
@@ -134,6 +200,7 @@ export function PlanAccessGrantDialog({
     setPlanId(undefined);
     setExpiresAt(undefined);
     setReason(undefined);
+    setNotifyDaysBefore(undefined);
     dealership_form.reset(dealershipDefaultsFromProfile(profile));
   };
 
@@ -158,6 +225,11 @@ export function PlanAccessGrantDialog({
         plan_id: selected_plan_id,
         expires_at: selected_expires_at
           ? new Date(selected_expires_at).toISOString()
+          : null,
+        notify_days_before: selected_expires_at
+          ? selected_notify === NOTIFY_NONE
+            ? null
+            : Number(selected_notify)
           : null,
         reason: selected_reason.trim() || null,
         ...(must_create_dealership
@@ -383,6 +455,56 @@ export function PlanAccessGrantDialog({
               revoque.
             </p>
           </Field>
+
+          {selected_expires_at ? (
+            <Field>
+              <FieldLabel htmlFor={`grant-notify-${profile.id}`}>
+                Avisar al usuario
+              </FieldLabel>
+              <Select
+                items={notify_items}
+                value={selected_notify}
+                onValueChange={(value) =>
+                  setNotifyDaysBefore(value ?? NOTIFY_NONE)
+                }
+              >
+                <SelectTrigger
+                  id={`grant-notify-${profile.id}`}
+                  className="w-full"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NOTIFY_NONE}>Sin aviso</SelectItem>
+                  {NOTIFY_DAYS_OPTIONS.map((days) => (
+                    <SelectItem
+                      key={days}
+                      value={String(days)}
+                      disabled={days > max_notify_days}
+                    >
+                      {notifyDaysLabel(days)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {selected_notify !== NOTIFY_NONE ? (
+                <p className="text-xs text-muted-foreground">
+                  {notifyHelperText(
+                    selected_expires_at,
+                    Number(selected_notify),
+                  )}
+                </p>
+              ) : null}
+              {current_grant?.expiry_reminder_sent_at ? (
+                <p className="text-xs text-muted-foreground">
+                  Aviso enviado el{" "}
+                  {formatLongDate(
+                    new Date(current_grant.expiry_reminder_sent_at),
+                  )}
+                </p>
+              ) : null}
+            </Field>
+          ) : null}
 
           <Field>
             <FieldLabel htmlFor={`grant-reason-${profile.id}`}>

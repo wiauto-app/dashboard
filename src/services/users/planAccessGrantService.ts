@@ -12,6 +12,9 @@ export interface PlanAccessGrant {
   plan_version: number;
   reason: string | null;
   expires_at: string | null;
+  /** Días antes del vencimiento en que se avisa al usuario; null = sin aviso. */
+  notify_days_before: number | null;
+  expiry_reminder_sent_at: string | null;
   created_at: string;
 }
 
@@ -19,6 +22,8 @@ export interface AssignPlanAccessGrantInput {
   plan_id: string;
   expires_at?: string | null;
   reason?: string | null;
+  /** 1|3|5|7|10|15|30; null = sin aviso. Solo aplica con expires_at. */
+  notify_days_before?: number | null;
   /** Solo para planes de concesionario cuando el usuario aún no tiene uno. */
   dealership?: DealershipMinimalPayload;
 }
