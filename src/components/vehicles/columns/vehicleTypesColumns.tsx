@@ -4,6 +4,13 @@ import type { DynamicTableColumn } from "@/components/dynamic-table/types";
 export const vehicleTypesColumns: DynamicTableColumn[] = [
   defaultColumn,
   {
+    header: "Orden",
+    accessorKey: "order",
+    type: "text",
+    sortable: true,
+    modifiable: false,
+  },
+  {
     header: "Imagen",
     accessorKey: "image_url",
     type: "image",

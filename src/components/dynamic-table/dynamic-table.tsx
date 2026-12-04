@@ -49,6 +49,8 @@ export type DynamicTableProps<TData extends object = object> = {
   form_size?: FormSize;
   virtualization?: DynamicTableVirtualization;
   hideCreateButton?: boolean;
+  /** Acciones extra en la cabecera (p. ej. botón "Ordenar"). */
+  toolbar_actions?: React.ReactNode;
 };
 
 export function DynamicTable<TData extends object>({
@@ -65,6 +67,7 @@ export function DynamicTable<TData extends object>({
   form_size = "md",
   virtualization,
   hideCreateButton = false,
+  toolbar_actions,
 }: DynamicTableProps<TData>) {
   const [row_selection, set_row_selection] = useState<RowSelectionState>({});
   const setSelectedId = useSelectedIdStore((state) => state.setSelectedId);
@@ -95,9 +98,16 @@ export function DynamicTable<TData extends object>({
     [columns],
   );
 
-  const table_toolbar =
+  const column_visibility =
     table_id !== undefined && table_id.length > 0 ? (
       <ColumnVisibilityPopover table_id={table_id} columns={columns} />
+    ) : null;
+  const table_toolbar =
+    toolbar_actions || column_visibility ? (
+      <>
+        {toolbar_actions}
+        {column_visibility}
+      </>
     ) : null;
 
   const table_columns = useMemo(

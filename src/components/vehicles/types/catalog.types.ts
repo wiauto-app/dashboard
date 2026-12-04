@@ -6,6 +6,12 @@ export interface CatalogItemWithSlug {
   slug: string;
 }
 
+export interface VehicleTypeItem extends CatalogItemWithSlug {
+  image_url?: string | null;
+  /** Posición manual (0..n-1) definida desde la dashboard. */
+  order: number;
+}
+
 export interface ColorCatalogItem extends CatalogItemWithSlug {
   hex_code: string;
 }
