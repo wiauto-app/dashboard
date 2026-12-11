@@ -1,7 +1,7 @@
 import { DynamicTable } from "@/components/dynamic-table/dynamic-table";
 import { reportsActions } from "@/components/reports/actions/reportsActions";
 import { reportsColumns } from "@/components/reports/columns/reportsColumns";
-import { ReportsFilter } from "@/components/reports/filters/reportsFilters";
+import { REPORTS_FILTERS } from "@/components/reports/filters/reportsFilters";
 import { ReportForm } from "@/components/reports/forms/reportForm";
 import {
   reportsParamsSchema,
@@ -36,7 +36,7 @@ function RouteComponent() {
       title="Denuncias"
       route={Route}
       total={data?.total ?? 0}
-      filters={<ReportsFilter />}
+      filters={REPORTS_FILTERS}
       form={
         <ReportForm
           key={selectedId ?? "create"}

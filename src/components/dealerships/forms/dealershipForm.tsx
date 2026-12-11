@@ -41,7 +41,6 @@ interface DealershipFormProps {
 
 export const DealershipForm = ({ onSuccess }: DealershipFormProps) => {
   const setIsOpen = useFormDialogStore((state) => state.setIsOpen);
-  const setSelectedId = useSelectedIdStore((state) => state.setSelectedId);
   const selectedId = useSelectedIdStore((state) => state.selectedId);
 
   const formSchema = selectedId ? updateDealershipSchema : createDealershipSchema;
@@ -158,7 +157,6 @@ export const DealershipForm = ({ onSuccess }: DealershipFormProps) => {
       if (response.ok) {
         toast.success("Concesionario actualizado correctamente");
         setIsOpen(false);
-        setSelectedId(null);
         onSuccess?.();
       } else {
         toast.error(
@@ -172,7 +170,6 @@ export const DealershipForm = ({ onSuccess }: DealershipFormProps) => {
     if (response.ok) {
       toast.success("Concesionario creado correctamente");
       setIsOpen(false);
-      setSelectedId(null);
       onSuccess?.();
     } else {
       toast.error(response.message || "Error al crear el concesionario");

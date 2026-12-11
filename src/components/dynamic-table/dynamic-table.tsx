@@ -15,7 +15,11 @@ import {
   TableRow,
 } from "../ui/table";
 import { DynamicTableLayout } from "./dynamic-table-layout";
-import type { DynamicTableAction, DynamicTableColumn } from "./types";
+import type {
+  DynamicTableAction,
+  DynamicTableColumn,
+  DynamicTableFilter,
+} from "./types";
 import type { AnyRoute } from "@tanstack/react-router";
 import { SorteableHead } from "./sorteableHead";
 import { PencilIcon } from "lucide-react";
@@ -42,7 +46,12 @@ export type DynamicTableProps<TData extends object = object> = {
   data: TData[];
   title: string;
   total: number;
-  filters?: React.ReactNode;
+  /** Config declarativa (`isExternalFilter` → junto al título) o JSX legado. */
+  filters?: DynamicTableFilter[] | React.ReactNode;
+  subtitle?: React.ReactNode;
+  /** Contenido entre la cabecera y la tabla (KPIs, avisos). */
+  header_content?: React.ReactNode;
+  create_label?: string;
   form?: React.ReactNode;
   on_row_selection_change?: (selected_rows: TData[]) => void;
   route: AnyRoute;
@@ -68,6 +77,9 @@ export function DynamicTable<TData extends object>({
   virtualization,
   hideCreateButton = false,
   toolbar_actions,
+  subtitle,
+  header_content,
+  create_label,
 }: DynamicTableProps<TData>) {
   const [row_selection, set_row_selection] = useState<RowSelectionState>({});
   const setSelectedId = useSelectedIdStore((state) => state.setSelectedId);
@@ -172,8 +184,11 @@ export function DynamicTable<TData extends object>({
     <DynamicTableLayout
       path={route.fullPath}
       title={title}
+      subtitle={subtitle}
       total={total}
       filters={filters}
+      header_content={header_content}
+      create_label={create_label}
       form={form}
       table_toolbar={table_toolbar}
       form_size={form_size}

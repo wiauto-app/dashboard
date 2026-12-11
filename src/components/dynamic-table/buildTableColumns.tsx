@@ -60,7 +60,10 @@ export const build_table_columns = <TData extends object>(
         size: sizing.size,
         ...(sizing.minSize !== undefined && { minSize: sizing.minSize }),
         ...(sizing.maxSize !== undefined && { maxSize: sizing.maxSize }),
-        cell: ({ getValue }) => {
+        cell: ({ getValue, row }) => {
+          if (col.render) {
+            return col.render(row.original);
+          }
           const value = getValue();
           if (col.type === "badge") {
             return (

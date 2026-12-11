@@ -2,7 +2,7 @@ import { DynamicTable } from "@/components/dynamic-table/dynamic-table";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { profileService } from "@/services/profiles/profileService";
 import type { Profile, UserParams } from "@/types/profiles.types";
-import { UsersFilter } from "@/components/users/users.filter";
+import { USERS_FILTERS } from "@/components/users/users.filters";
 import { userParamsSchema } from "@/validations/queryParams/user-params.schema";
 import { UserForm } from "@/components/users/userForm";
 import { usersColumns } from "@/components/users/usersColumns";
@@ -34,7 +34,7 @@ function RouteComponent() {
       title="Usuarios"
       route={Route}
       total={data?.total ?? 0}
-      filters={<UsersFilter />}
+      filters={USERS_FILTERS}
       form={<UserForm onSuccess={handleUserCreated} />}
       actions={(row: Profile) => userActions(row, handleUserCreated)}
     />

@@ -32,6 +32,33 @@ export interface DynamicTableColumn {
   maxSize?: number;
   /** Solo `long_text`: caracteres visibles antes de truncar con "…" (default 30). */
   maxChars?: number;
+  /** Celda personalizada. Castear `row` al tipo de la fila. Tiene prioridad sobre `type`. */
+  render?: (row: unknown) => React.ReactNode;
+}
+
+export interface DynamicTableFilterOption {
+  label: string;
+  value: string;
+}
+
+export interface DynamicTableFilterRenderProps {
+  value: string | undefined;
+  onChange: (value: string | undefined) => void;
+  /** Valores actuales de todos los filtros (para selectores dependientes). */
+  values: Record<string, string | undefined>;
+}
+
+export interface DynamicTableFilter {
+  /** Query param que escribe el filtro. */
+  key: string;
+  label: string;
+  type: "text" | "select" | "date" | "custom";
+  /** true → se muestra junto al título y aplica al cambiar. false → dentro del popover "Filtros". */
+  isExternalFilter?: boolean;
+  placeholder?: string;
+  options?: DynamicTableFilterOption[];
+  /** Solo `custom`: componente propio (p. ej. selectores dinámicos). */
+  render?: (props: DynamicTableFilterRenderProps) => React.ReactNode;
 }
 
 export interface DynamicTableAction {

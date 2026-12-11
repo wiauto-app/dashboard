@@ -1,7 +1,7 @@
 import { DynamicTable } from "@/components/dynamic-table/dynamic-table";
 import { ticketsActions } from "@/components/support/actions/ticketsActions";
 import { ticketsColumns } from "@/components/support/columns/ticketsColumns";
-import { TicketsFilter } from "@/components/support/filters/ticketsFilters";
+import { TICKETS_FILTERS } from "@/components/support/filters/ticketsFilters";
 import { TicketForm } from "@/components/support/forms/ticketForm";
 import {
   ticketsParamsSchema,
@@ -36,7 +36,7 @@ function RouteComponent() {
       title="Tickets"
       route={Route}
       total={data?.total ?? 0}
-      filters={<TicketsFilter />}
+      filters={TICKETS_FILTERS}
       form={
         <TicketForm
           key={selectedId ?? "create"}

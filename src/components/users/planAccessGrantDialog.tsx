@@ -16,7 +16,7 @@ import { toast } from "sonner";
 
 import type {
   DealershipMemberRole,
-  Profile,
+  ProfileDealership,
 } from "@/types/profiles.types";
 import { billingPlansService } from "@/components/billing/services/billingPlansService";
 import { planAccessGrantService } from "@/services/users/planAccessGrantService";
@@ -112,7 +112,7 @@ const notifyHelperText = (local_datetime: string, days: number): string => {
 
 /** Prellena el concesionario con lo que ya sabemos del perfil (todo editable). */
 const dealershipDefaultsFromProfile = (
-  profile: Profile,
+  profile: PlanGrantTarget,
 ): DealershipMinimalFieldsForm => ({
   dealership: {
     name:
@@ -127,11 +127,22 @@ const dealershipDefaultsFromProfile = (
   },
 });
 
+/** Lo mínimo que necesita el diálogo. `Profile` lo cumple; el owner de un concesionario también. */
+export interface PlanGrantTarget {
+  id: string;
+  name?: string;
+  last_name?: string;
+  phone_code?: string | null;
+  phone?: string | null;
+  user: { email: string };
+  dealership?: ProfileDealership | null;
+}
+
 export function PlanAccessGrantDialog({
   profile,
   onSuccess,
 }: {
-  profile: Profile;
+  profile: PlanGrantTarget;
   onSuccess?: () => void;
 }) {
   const [open, setOpen] = useState(false);

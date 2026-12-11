@@ -1,6 +1,6 @@
 import { DynamicTable } from '@/components/dynamic-table/dynamic-table';
 import { moderationActions } from '@/components/moderation/actions/moderationActions';
-import { UsersFilter } from '@/components/users/users.filter';
+import { USERS_FILTERS } from '@/components/users/users.filters';
 import { usersColumns } from '@/components/users/usersColumns';
 import { profileService } from '@/services/profiles/profileService';
 import type { PaginatedResult } from '@/types/general.types';
@@ -33,7 +33,7 @@ function RouteComponent() {
       title="Usuarios"
       route={Route}
       total={data?.total ?? 0}
-      filters={<UsersFilter />}
+      filters={USERS_FILTERS}
       // form={<UserForm onSuccess={handleUserCreated} />}
       actions={(row: Profile) => moderationActions(row, handleUserCreated)}
     />

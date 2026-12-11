@@ -1,16 +1,45 @@
-import type { Dealership } from "../types/dealership.types";
-import { dealershipService } from "../services/dealershipService";
+import type { DynamicTableAction } from "@/components/dynamic-table/types";
 import { deleteRowAction } from "@/components/dynamic-table/deleteResourceDialog";
+import { PlanAccessGrantDialog, type PlanGrantTarget } from "@/components/users/planAccessGrantDialog";
+import type { DealershipListItem } from "../types/dealership.types";
+import { dealershipService } from "../services/dealershipService";
+
+/** Owner del concesionario como destino del plan. Null si no tiene owner. */
+const toPlanGrantTarget = (row: DealershipListItem): PlanGrantTarget | null => {
+  if (!row.owner) return null;
+  return {
+    id: row.owner.profile_id,
+    name: row.owner.name ?? undefined,
+    last_name: row.owner.last_name ?? undefined,
+    phone_code: row.owner.phone_code,
+    phone: row.owner.phone,
+    user: { email: row.owner.email ?? "" },
+    dealership: { id: row.id, name: row.name, slug: row.slug, role: "owner" },
+  };
+};
 
 export const dealershipActions = (
-  row: Dealership,
+  row: DealershipListItem,
   onSuccess?: () => void,
-) => [
-  deleteRowAction(row.id, onSuccess, {
-    deleteFn: dealershipService.delete,
-    title: "Eliminar concesionario",
-    description: "¿Estás seguro de querer eliminar este concesionario?",
-    successToast: "Concesionario eliminado correctamente",
-    errorToast: "Error al eliminar el concesionario",
-  }),
-];
+): DynamicTableAction[] => {
+  const target = toPlanGrantTarget(row);
+
+  return [
+    ...(target
+      ? [
+          {
+            key: `assign-plan-${row.id}`,
+            label: "Asignar plan",
+            component: <PlanAccessGrantDialog profile={target} onSuccess={onSuccess} />,
+          },
+        ]
+      : []),
+    deleteRowAction(row.id, onSuccess, {
+      deleteFn: dealershipService.delete,
+      title: "Eliminar concesionario",
+      description: "¿Estás seguro de querer eliminar este concesionario?",
+      successToast: "Concesionario eliminado correctamente",
+      errorToast: "Error al eliminar el concesionario",
+    }),
+  ];
+};

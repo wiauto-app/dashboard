@@ -6,7 +6,7 @@ import type { AdminVehicleListItem, VehiclesParams } from '@/components/vehicles
 import { vehiclesService } from '@/components/vehicles/services/vehiclesService';
 import type { PaginatedResult } from '@/types/general.types';
 import { vehiclesColumns } from '@/components/vehicles/vehiclesColumns';
-import { VehiclesFilter } from '@/components/vehicles/filters/vehicles.filters';
+import { VEHICLES_FILTERS } from '@/components/vehicles/filters/vehicles.filters';
 import { VehicleForm } from '@/components/vehicles/forms/vehicleForm';
 import { vehicleActions } from '@/components/vehicles/actions/vehicleActions';
 import { useInvalidateData } from '@/hooks/useInvalidateData';
@@ -46,7 +46,7 @@ function RouteComponent() {
       title="Anuncios"
       route={Route}
       total={response?.total ?? 0}
-      filters={<VehiclesFilter />}
+      filters={VEHICLES_FILTERS}
       form={<VehicleForm key={selectedId ?? "create"} onSuccess={invalidateData} />}
       form_size="5xl"
       actions={(row) => vehicleActions(row, invalidateData)}

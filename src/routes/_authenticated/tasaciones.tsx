@@ -4,7 +4,7 @@ import type { PaginatedResult } from "@/types/general.types";
 import { appraisalRequestsActions } from "@/components/appraisal-requests/actions/appraisalRequestsActions";
 import { appraisalRequestsColumns } from "@/components/appraisal-requests/columns/appraisalRequestsColumns";
 import { get_appraisal_request_priority_label } from "@/components/appraisal-requests/constants/appraisal-request-priority.constants";
-import { AppraisalRequestsFilter } from "@/components/appraisal-requests/filters/appraisalRequestsFilters";
+import { APPRAISAL_REQUESTS_FILTERS } from "@/components/appraisal-requests/filters/appraisalRequestsFilters";
 import { AppraisalRequestForm } from "@/components/appraisal-requests/forms/appraisalRequestForm";
 import {
   appraisalRequestsParamsSchema,
@@ -45,7 +45,7 @@ function RouteComponent() {
       title="Tasaciones"
       route={Route}
       total={data?.total ?? 0}
-      filters={<AppraisalRequestsFilter />}
+      filters={APPRAISAL_REQUESTS_FILTERS}
       form={
         <AppraisalRequestForm
           key={selectedId ?? "none"}

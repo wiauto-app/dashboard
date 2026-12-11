@@ -15,10 +15,12 @@ export const FormDialog = ({
   form,
   size,
   hideCreateButton = false,
+  createLabel = "Agregar",
 }: {
   form: React.ReactNode;
   size?: FormSize;
   hideCreateButton?: boolean;
+  createLabel?: string;
 }) => {
   const isOpen = useFormDialogStore((state) => state.isOpen);
   const setIsOpen = useFormDialogStore((state) => state.setIsOpen);
@@ -26,9 +28,12 @@ export const FormDialog = ({
   return (
     <Dialog
       open={isOpen}
-      onOpenChange={(open) => {
-        setIsOpen(open);
-        if (!open) {
+      onOpenChange={setIsOpen}
+      // Limpiar `selectedId` solo cuando termina la animación de cierre: si se
+      // limpia antes, el `key` del form cambia y se remonta dentro de un portal
+      // que se está desmontando (rompe Google Maps en DealershipForm).
+      onOpenChangeComplete={(open) => {
+        if (!open && !useFormDialogStore.getState().isOpen) {
           setSelectedId(null);
         }
       }}
@@ -37,7 +42,7 @@ export const FormDialog = ({
         <DialogTrigger>
           <Button type="button">
             <PlusIcon />
-            Agregar
+            {createLabel}
           </Button>
         </DialogTrigger>
       ) : null}
