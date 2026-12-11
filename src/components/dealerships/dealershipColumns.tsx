@@ -2,7 +2,7 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { cn } from "@/lib/utils";
+import { cn, getImageUrl } from "@/lib/utils";
 import type { DynamicTableColumn } from "../dynamic-table/types";
 import { PlanStatusChip } from "./plan/planStatusChip";
 import { PLAN_STATUS_META } from "./plan/planStatus";
@@ -37,7 +37,11 @@ export const dealershipColumns: DynamicTableColumn[] = [
       return (
         <div className="flex items-center gap-3">
           {row.avatar_url ? (
-            <img src={row.avatar_url} alt="" className="size-9 shrink-0 rounded-md object-cover" />
+            <img
+              src={getImageUrl(row.avatar_url)}
+              alt=""
+              className="size-9 shrink-0 rounded-md object-cover"
+            />
           ) : (
             <div className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-xs font-bold">
               {row.name.slice(0, 2).toUpperCase()}
