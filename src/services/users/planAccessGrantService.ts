@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPut, type apiResponse } from "@/services/api";
+import { apiDelete, apiGet, apiPost, apiPut, type apiResponse } from "@/services/api";
 import type { DealershipMinimalPayload } from "@/validations/resources/dealership-minimal.schema";
 
 const V1_ADMIN_PLAN_ACCESS_GRANTS = "v1/admin/plan-access-grants";
@@ -43,6 +43,15 @@ export const planAccessGrantService = {
     return apiPut<PlanAccessGrant>(
       `${V1_ADMIN_PLAN_ACCESS_GRANTS}/profiles/${profile_id}`,
       input,
+    );
+  },
+
+  /** Reenvía el aviso de vencimiento al usuario. Puede repetirse. */
+  sendExpiryReminder: async (
+    profile_id: string,
+  ): Promise<apiResponse<{ grant_id: string }>> => {
+    return apiPost<{ grant_id: string }>(
+      `${V1_ADMIN_PLAN_ACCESS_GRANTS}/profiles/${profile_id}/expiry-reminder`,
     );
   },
 
