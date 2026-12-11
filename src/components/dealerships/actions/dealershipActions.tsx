@@ -5,11 +5,9 @@ import type { DealershipListItem } from "../types/dealership.types";
 import { dealershipService } from "../services/dealershipService";
 import { SendPlanReminderDialog } from "../plan/sendPlanReminderDialog";
 
-/** El aviso manual solo aplica a planes asignados (grant) ya vigentes o vencidos. */
+/** El aviso manual aplica a planes asignados (grant), en cualquier estado. */
 const canSendPlanReminder = (row: DealershipListItem): boolean =>
-  Boolean(row.owner) &&
-  row.plan?.source === "grant" &&
-  (row.plan_status === "expiring" || row.plan_status === "expired");
+  Boolean(row.owner) && row.plan?.source === "grant";
 
 /** Owner del concesionario como destino del plan. Null si no tiene owner. */
 const toPlanGrantTarget = (row: DealershipListItem): PlanGrantTarget | null => {
