@@ -231,6 +231,25 @@ export const dealershipColumns: DynamicTableColumn[] = [
     sortable: false,
   },
   {
+    accessorKey: "address_location",
+    header: "Ciudad / Provincia",
+    type: "text",
+    sortable: false,
+    modifiable: false,
+    render: (raw) => {
+      const details = (raw as DealershipListItem).address_details;
+      const municipality = details?.municipality?.trim();
+      const province = details?.province?.trim();
+      if (!municipality && !province) {
+        return <span className="text-muted-foreground">—</span>;
+      }
+      if (municipality && province && municipality !== province) {
+        return `${municipality} (${province})`;
+      }
+      return municipality || province;
+    },
+  },
+  {
     accessorKey: "created_at",
     header: "Creado",
     type: "date",

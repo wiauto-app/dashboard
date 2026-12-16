@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Building2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Building2, Loader2, MapPinned } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type z from "zod";
@@ -21,23 +21,55 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { asFormResolver } from "@/lib/asFormResolver";
-import { getImageUrl } from "@/lib/utils";
-import { normalizeWebsiteUrlForStorage } from "@/lib/validations/websiteUrl";
+import { cn, getImageUrl } from "@/lib/utils";
 import { useFormDialogStore } from "@/stores/useFormDialogStore";
 import { useSelectedIdStore } from "@/stores/useSelectedIdStore";
 
 import {
-  EMPTY_DEALERSHIP_LOCATION,
+  EMPTY_DEALERSHIP_FORM_VALUES,
   createDealershipSchema,
+  mapDealershipFormToApiPayload,
+  mapDealershipToFormValues,
   updateDealershipSchema,
 } from "../schemas/dealership.schema";
 import { dealershipService } from "../services/dealershipService";
+import { reverseGeocodeService } from "../services/reverseGeocodeService";
 import type { DealershipMemberProfile } from "../types/members.types";
+import {
+  type DealershipAddressBaseline,
+  type DealershipAddressDetailKey,
+  addressDetailsToFormValues,
+  formValuesToAddressDetails,
+  resolveDealershipAddress,
+} from "../utils/dealershipAddress";
 import { DealershipMembersEditor } from "./dealershipMembersEditor";
 
 interface DealershipFormProps {
   onSuccess?: () => void;
 }
+
+interface AddressFieldConfig {
+  name: DealershipAddressDetailKey;
+  label: string;
+  placeholder: string;
+  required?: boolean;
+  className: string;
+}
+
+const ADDRESS_FIELDS: AddressFieldConfig[] = [
+  { name: "route", label: "Calle", placeholder: "Calle de Alcalá", className: "md:col-span-4" },
+  { name: "street_number", label: "Número", placeholder: "100", className: "md:col-span-2" },
+  { name: "address_extra", label: "Nave, local o planta", placeholder: "Local 2", className: "md:col-span-3" },
+  { name: "postal_code", label: "Código postal", placeholder: "28009", required: true, className: "md:col-span-3" },
+  { name: "neighborhood", label: "Barrio", placeholder: "Goya", className: "md:col-span-3" },
+  { name: "district", label: "Distrito", placeholder: "Salamanca", className: "md:col-span-3" },
+  { name: "municipality", label: "Ciudad", placeholder: "Madrid", required: true, className: "md:col-span-3" },
+  { name: "province", label: "Provincia", placeholder: "Madrid", required: true, className: "md:col-span-3" },
+];
+
+const REVERSE_GEOCODE_DEBOUNCE_MS = 400;
+
+type AddressLookupStatus = "idle" | "loading" | "error";
 
 export const DealershipForm = ({ onSuccess }: DealershipFormProps) => {
   const setIsOpen = useFormDialogStore((state) => state.setIsOpen);
@@ -58,32 +90,106 @@ export const DealershipForm = ({ onSuccess }: DealershipFormProps) => {
 
   const form = useForm<FormSchema>({
     resolver: asFormResolver<FormSchema>(formSchema),
-    defaultValues: {
-      name: "",
-      avatar_url: "",
-      banner_url: "",
-      description: "",
-      website_url: "",
-      email: "",
-      phone: { phone_code: "+34", phone: "" },
-      show_phone: true,
-      address: "",
-      lat: EMPTY_DEALERSHIP_LOCATION.lat,
-      lng: EMPTY_DEALERSHIP_LOCATION.lng,
-      is_featured: false,
-      max_listings: 3,
-      max_photos: 6,
-      allow_videos: false,
-      members: [],
-    },
+    defaultValues: EMPTY_DEALERSHIP_FORM_VALUES,
   });
 
   const dealership = dealershipResponse?.data;
   const avatarUrl = useWatch({ control: form.control, name: "avatar_url" });
   const bannerUrl = useWatch({ control: form.control, name: "banner_url" });
   const dealershipName = useWatch({ control: form.control, name: "name" });
+  const lat = useWatch({ control: form.control, name: "lat" });
   const lng = useWatch({ control: form.control, name: "lng" });
+  const addressDetailsValues = useWatch({
+    control: form.control,
+    name: "address_details",
+  });
   const displayName = dealershipName?.trim() || "Concesionario";
+  const hasLocation = Number.isFinite(lat) && Number.isFinite(lng);
+
+  /** Último texto `address` conocido (guardado o de la vista previa) y los campos con los que se obtuvo. */
+  const [lookupAddressBaseline, setLookupAddressBaseline] =
+    useState<DealershipAddressBaseline | null>(null);
+  const savedAddressBaseline: DealershipAddressBaseline | null = dealership
+    ? {
+        details: formValuesToAddressDetails(
+          addressDetailsToFormValues(dealership.address_details),
+        ),
+        address: dealership.address ?? "",
+      }
+    : null;
+  const addressBaseline = lookupAddressBaseline ?? savedAddressBaseline;
+  const lookupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lookupRequestIdRef = useRef(0);
+  const [addressLookupStatus, setAddressLookupStatus] =
+    useState<AddressLookupStatus>("idle");
+
+  useEffect(
+    () => () => {
+      if (lookupTimerRef.current) clearTimeout(lookupTimerRef.current);
+      // Invalida respuestas en vuelo tras desmontar.
+      lookupRequestIdRef.current += 1;
+    },
+    [],
+  );
+
+  const runAddressLookup = async (point: { lat: number; lng: number }) => {
+    const requestId = ++lookupRequestIdRef.current;
+    setAddressLookupStatus("loading");
+
+    const response = await reverseGeocodeService
+      .reverseGeocode(point)
+      .catch(() => null);
+
+    // El usuario movió el punto mientras tanto: respuesta obsoleta.
+    if (requestId !== lookupRequestIdRef.current) return;
+
+    if (!response?.ok || !response.data?.address_details) {
+      setAddressLookupStatus("error");
+      return;
+    }
+
+    const { address, address_details } = response.data;
+    const nextValues = addressDetailsToFormValues(address_details);
+    // `address_extra` solo lo escribe el usuario: no se pisa si el backend no lo trae.
+    const currentExtra = form.getValues("address_details.address_extra");
+    if (!nextValues.address_extra && currentExtra?.trim()) {
+      nextValues.address_extra = currentExtra;
+    }
+
+    form.setValue("address_details", nextValues, {
+      shouldDirty: true,
+      shouldValidate: form.formState.isSubmitted,
+    });
+    setLookupAddressBaseline({
+      details: formValuesToAddressDetails(addressDetailsToFormValues(address_details)),
+      address,
+    });
+    setAddressLookupStatus("idle");
+  };
+
+  const scheduleAddressLookup = (point: { lat: number; lng: number }) => {
+    if (lookupTimerRef.current) clearTimeout(lookupTimerRef.current);
+    // Invalida cualquier petición en vuelo desde ya, no solo al disparar la nueva.
+    lookupRequestIdRef.current += 1;
+    setAddressLookupStatus("loading");
+    lookupTimerRef.current = setTimeout(() => {
+      lookupTimerRef.current = null;
+      void runAddressLookup(point);
+    }, REVERSE_GEOCODE_DEBOUNCE_MS);
+  };
+
+  const handleFillAddressFromMap = () => {
+    if (!hasLocation) return;
+    if (lookupTimerRef.current) clearTimeout(lookupTimerRef.current);
+    void runAddressLookup({ lat, lng });
+  };
+
+  const addressPreview = addressDetailsValues
+    ? resolveDealershipAddress(
+        formValuesToAddressDetails(addressDetailsValues),
+        addressBaseline,
+      )
+    : "";
 
   useEffect(() => {
     if (!dealership) return;
@@ -96,30 +202,7 @@ export const DealershipForm = ({ onSuccess }: DealershipFormProps) => {
     }
     set_member_profiles(profiles_cache);
 
-    form.reset({
-      name: dealership.name,
-      avatar_url: dealership.avatar_url ?? "",
-      banner_url: dealership.banner_url ?? "",
-      description: dealership.description ?? "",
-      website_url: dealership.website_url ?? "",
-      email: dealership.email,
-      phone: {
-        phone_code: dealership.phone_code?.trim() || "+34",
-        phone: dealership.phone ?? "",
-      },
-      show_phone: dealership.show_phone ?? true,
-      address: dealership.address ?? "",
-      lat: dealership.lat ?? EMPTY_DEALERSHIP_LOCATION.lat,
-      lng: dealership.lng ?? EMPTY_DEALERSHIP_LOCATION.lng,
-      is_featured: dealership.is_featured,
-      max_listings: dealership.max_listings ?? 3,
-      max_photos: dealership.max_photos ?? 6,
-      allow_videos: dealership.allow_videos ?? false,
-      members: (dealership.members ?? []).map((member) => ({
-        profile_id: member.profile_id,
-        role: member.role,
-      })),
-    });
+    form.reset(mapDealershipToFormValues(dealership));
   }, [dealership, form]);
 
   const handleCacheProfile = (profile: DealershipMemberProfile) => {
@@ -129,25 +212,14 @@ export const DealershipForm = ({ onSuccess }: DealershipFormProps) => {
     }));
   };
 
-  const buildPayload = (formData: FormSchema) => ({
-    name: formData.name.trim(),
-    avatar_url: formData.avatar_url.trim(),
-    banner_url: formData.banner_url.trim(),
-    description: formData.description.trim(),
-    website_url: normalizeWebsiteUrlForStorage(formData.website_url) || null,
-    email: formData.email.trim(),
-    phone_code: formData.phone.phone_code,
-    phone: formData.phone.phone,
-    show_phone: formData.show_phone,
-    address: formData.address.trim(),
-    lat: formData.lat,
-    lng: formData.lng,
-    is_featured: formData.is_featured ?? false,
-    max_listings: formData.max_listings ?? 3,
-    max_photos: formData.max_photos ?? 6,
-    allow_videos: formData.allow_videos ?? false,
-    members: formData.members,
-  });
+  const buildPayload = (formData: FormSchema) =>
+    mapDealershipFormToApiPayload(
+      formData,
+      resolveDealershipAddress(
+        formValuesToAddressDetails(formData.address_details),
+        addressBaseline,
+      ),
+    );
 
   const onSubmit = async (formData: FormSchema) => {
     const payload = buildPayload(formData);
@@ -430,31 +502,6 @@ export const DealershipForm = ({ onSuccess }: DealershipFormProps) => {
                   </Field>
                 )}
               />
-
-              <Controller
-                name="address"
-                control={form.control}
-                render={({ field, fieldState }) => (
-                  <Field
-                    data-invalid={fieldState.invalid}
-                    className="md:col-span-2"
-                  >
-                    <FieldLabel htmlFor="dealership-address">
-                      Dirección
-                    </FieldLabel>
-                    <Input
-                      id="dealership-address"
-                      type="text"
-                      placeholder="Calle Mayor 123, Madrid"
-                      aria-invalid={fieldState.invalid}
-                      {...field}
-                    />
-                    {fieldState.error ? (
-                      <FieldError errors={[fieldState.error]} />
-                    ) : null}
-                  </Field>
-                )}
-              />
             </div>
 
             <Field
@@ -470,12 +517,13 @@ export const DealershipForm = ({ onSuccess }: DealershipFormProps) => {
                 render={({ field: latField, fieldState }) => (
                   <MapInput
                     value={{ lat: latField.value, lng }}
-                    onChange={({ lat, lng: nextLng }) => {
-                      latField.onChange(lat);
+                    onChange={({ lat: nextLat, lng: nextLng }) => {
+                      latField.onChange(nextLat);
                       form.setValue("lng", nextLng, {
                         shouldDirty: true,
                         shouldValidate: true,
                       });
+                      scheduleAddressLookup({ lat: nextLat, lng: nextLng });
                     }}
                     ariaInvalid={
                       fieldState.invalid || Boolean(form.formState.errors.lng)
@@ -486,10 +534,100 @@ export const DealershipForm = ({ onSuccess }: DealershipFormProps) => {
               {form.formState.errors.lat ? (
                 <FieldError errors={[form.formState.errors.lat]} />
               ) : null}
-              {form.formState.errors.lng ? (
+              {form.formState.errors.lng && !form.formState.errors.lat ? (
                 <FieldError errors={[form.formState.errors.lng]} />
               ) : null}
             </Field>
+
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex flex-col gap-1">
+                  <h3 className="text-sm font-semibold">Dirección</h3>
+                  <p className="text-sm text-muted-foreground">
+                    Se rellena al elegir el punto en el mapa. Revisa y corrige
+                    lo que haga falta.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={handleFillAddressFromMap}
+                  disabled={!hasLocation || addressLookupStatus === "loading"}
+                >
+                  {addressLookupStatus === "loading" ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden />
+                  ) : (
+                    <MapPinned className="size-4" aria-hidden />
+                  )}
+                  Rellenar desde el mapa
+                </Button>
+              </div>
+
+              <div aria-live="polite" className="text-sm">
+                {addressLookupStatus === "loading" ? (
+                  <p className="text-muted-foreground">Buscando dirección…</p>
+                ) : null}
+                {addressLookupStatus === "error" ? (
+                  <p className="text-amber-700 dark:text-amber-400">
+                    No se pudo obtener la dirección automáticamente. Complétala
+                    a mano.
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="grid grid-cols-1 gap-x-6 gap-y-5 md:grid-cols-6">
+                {ADDRESS_FIELDS.map((addressField) => (
+                  <Controller
+                    key={addressField.name}
+                    name={`address_details.${addressField.name}`}
+                    control={form.control}
+                    render={({ field, fieldState }) => (
+                      <Field
+                        data-invalid={fieldState.invalid}
+                        className={addressField.className}
+                      >
+                        <FieldLabel
+                          htmlFor={`dealership-address-${addressField.name}`}
+                        >
+                          {addressField.label}
+                          {addressField.required ? null : (
+                            <span className="font-normal text-muted-foreground">
+                              {" "}
+                              (opcional)
+                            </span>
+                          )}
+                        </FieldLabel>
+                        <Input
+                          id={`dealership-address-${addressField.name}`}
+                          type="text"
+                          placeholder={addressField.placeholder}
+                          aria-invalid={fieldState.invalid}
+                          {...field}
+                          value={field.value ?? ""}
+                        />
+                        {fieldState.error ? (
+                          <FieldError errors={[fieldState.error]} />
+                        ) : null}
+                      </Field>
+                    )}
+                  />
+                ))}
+              </div>
+
+              <div
+                className={cn(
+                  "rounded-lg border bg-muted/40 px-4 py-3 text-sm",
+                  !addressPreview && "text-muted-foreground",
+                )}
+              >
+                <span className="font-medium text-foreground">
+                  Dirección resultante:{" "}
+                </span>
+                {addressPreview || "Completa los campos de dirección"}
+              </div>
+            </div>
           </section>
 
           <section className="flex flex-col gap-4 rounded-xl border p-4">
@@ -613,7 +751,12 @@ export const DealershipForm = ({ onSuccess }: DealershipFormProps) => {
       </Tabs>
 
       <div className="flex justify-end">
-        <Button type="submit">
+        <Button
+          type="submit"
+          disabled={
+            addressLookupStatus === "loading" || form.formState.isSubmitting
+          }
+        >
           {selectedId ? "Actualizar concesionario" : "Crear concesionario"}
         </Button>
       </div>

@@ -1,12 +1,18 @@
+import type { DefaultValues } from "react-hook-form";
 import { z } from "zod";
 
-import { DEFAULT_CENTER } from "@/constants/map.constants";
 import {
   isValidWebsiteUrlInput,
   normalizeWebsiteUrlForStorage,
 } from "@/lib/validations/websiteUrl";
 
 import type { Dealership, CreateDealershipPayload } from "../types/dealership.types";
+import {
+  EMPTY_ADDRESS_DETAILS_FORM_VALUES,
+  addressDetailsToFormValues,
+  formValuesToAddressDetails,
+  toFiniteCoordinate,
+} from "../utils/dealershipAddress";
 
 const dealership_member_role_enum = z.enum(["owner", "admin", "member"]);
 
@@ -44,6 +50,35 @@ const validate_members = (data: DealershipFormData, ctx: z.RefinementCtx) => {
   }
 };
 
+const optional_address_text = (max: number, label: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, { message: `${label}: máximo ${max} caracteres` });
+
+const required_address_text = (max: number, label: string, message: string) =>
+  optional_address_text(max, label).min(1, { message });
+
+/** Límites del contrato `DealershipAddressDetails`. Ciudad, provincia y CP son obligatorios. */
+export const dealershipAddressDetailsSchema = z.object({
+  route: optional_address_text(200, "Calle"),
+  street_number: optional_address_text(20, "Número"),
+  address_extra: optional_address_text(120, "Nave, local o planta"),
+  postal_code: required_address_text(
+    10,
+    "Código postal",
+    "El código postal es obligatorio",
+  ),
+  neighborhood: optional_address_text(120, "Barrio"),
+  district: optional_address_text(120, "Distrito"),
+  municipality: required_address_text(120, "Ciudad", "La ciudad es obligatoria"),
+  province: required_address_text(
+    120,
+    "Provincia",
+    "La provincia es obligatoria",
+  ),
+});
+
 const dealership_fields_schema = z.object({
   name: z
     .string()
@@ -77,12 +112,10 @@ const dealership_fields_schema = z.object({
       .min(6, { message: "El teléfono debe tener al menos 6 dígitos" }),
   }),
   show_phone: z.boolean(),
-  address: z
-    .string()
-    .trim()
-    .min(5, { message: "La dirección debe tener al menos 5 caracteres" }),
+  /** Punto elegido por el usuario: sin valor por defecto. */
   lat: z.number({ error: "Selecciona una ubicación en el mapa" }),
   lng: z.number({ error: "Selecciona una ubicación en el mapa" }),
+  address_details: dealershipAddressDetailsSchema,
   is_featured: z.boolean().optional(),
   max_listings: z.coerce.number<number>().int().min(0).optional(),
   max_photos: z.coerce.number<number>().int().min(0).optional(),
@@ -104,12 +137,8 @@ export type DealershipMemberFormValues = DealershipMemberValues;
 export type CreateDealershipFormValues = z.infer<typeof createDealershipSchema>;
 export type UpdateDealershipFormValues = z.infer<typeof updateDealershipSchema>;
 
-export const EMPTY_DEALERSHIP_LOCATION = {
-  lat: DEFAULT_CENTER.lat,
-  lng: DEFAULT_CENTER.lng,
-};
-
-export const EMPTY_DEALERSHIP_FORM_VALUES: CreateDealershipFormValues = {
+/** Sin `lat`/`lng`: el punto lo tiene que elegir el usuario. */
+export const EMPTY_DEALERSHIP_FORM_VALUES: DefaultValues<CreateDealershipFormValues> = {
   name: "",
   avatar_url: "",
   banner_url: "",
@@ -118,9 +147,7 @@ export const EMPTY_DEALERSHIP_FORM_VALUES: CreateDealershipFormValues = {
   email: "",
   phone: { phone_code: "+34", phone: "" },
   show_phone: true,
-  address: "",
-  lat: DEFAULT_CENTER.lat,
-  lng: DEFAULT_CENTER.lng,
+  address_details: EMPTY_ADDRESS_DETAILS_FORM_VALUES,
   is_featured: false,
   max_listings: 3,
   max_photos: 6,
@@ -130,7 +157,7 @@ export const EMPTY_DEALERSHIP_FORM_VALUES: CreateDealershipFormValues = {
 
 export const mapDealershipToFormValues = (
   dealership: Dealership,
-): CreateDealershipFormValues => ({
+): DefaultValues<CreateDealershipFormValues> => ({
   name: dealership.name,
   avatar_url: dealership.avatar_url ?? "",
   banner_url: dealership.banner_url ?? "",
@@ -142,9 +169,9 @@ export const mapDealershipToFormValues = (
     phone: dealership.phone ?? "",
   },
   show_phone: dealership.show_phone ?? true,
-  address: dealership.address,
-  lat: dealership.lat ?? DEFAULT_CENTER.lat,
-  lng: dealership.lng ?? DEFAULT_CENTER.lng,
+  lat: toFiniteCoordinate(dealership.lat),
+  lng: toFiniteCoordinate(dealership.lng),
+  address_details: addressDetailsToFormValues(dealership.address_details),
   is_featured: dealership.is_featured,
   max_listings: dealership.max_listings ?? 3,
   max_photos: dealership.max_photos ?? 6,
@@ -155,8 +182,13 @@ export const mapDealershipToFormValues = (
   })),
 });
 
+/**
+ * `address` se resuelve fuera (vista previa del endpoint o composición local);
+ * `address_details` se envía siempre con las 8 claves.
+ */
 export const mapDealershipFormToApiPayload = (
   values: CreateDealershipFormValues | UpdateDealershipFormValues,
+  address: string,
 ): CreateDealershipPayload => {
   const websiteNormalized = normalizeWebsiteUrlForStorage(values.website_url);
 
@@ -170,9 +202,10 @@ export const mapDealershipFormToApiPayload = (
     phone_code: values.phone.phone_code,
     phone: values.phone.phone,
     show_phone: values.show_phone,
-    address: values.address.trim(),
+    address: address.trim(),
     lat: values.lat,
     lng: values.lng,
+    address_details: formValuesToAddressDetails(values.address_details),
     is_featured: values.is_featured ?? false,
     max_listings: values.max_listings ?? 3,
     max_photos: values.max_photos ?? 6,

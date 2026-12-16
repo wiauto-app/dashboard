@@ -3,6 +3,38 @@ import type { dealershipParamsSchema } from "../schemas/dealership-params.schema
 import type { DealershipInvitation } from "./invitation.types";
 import type { DealershipMember, DealershipMemberInput } from "./members.types";
 
+/**
+ * Dirección estructurada del concesionario (snake_case en el wire).
+ * Todas las claves se envían siempre; vacío => `null`.
+ */
+export interface DealershipAddressDetails {
+  route: string | null;
+  street_number: string | null;
+  address_extra: string | null;
+  postal_code: string | null;
+  neighborhood: string | null;
+  district: string | null;
+  municipality: string | null;
+  province: string | null;
+}
+
+/** Forma devuelta por el backend: añade las líneas ya compuestas para mostrar. */
+export interface DealershipAddressDetailsResponse extends DealershipAddressDetails {
+  formatted_lines: string[];
+}
+
+/** Body de `POST v1/locations/reverse-geocode`. */
+export interface ReverseGeocodeRequest {
+  lat: number;
+  lng: number;
+}
+
+/** `data` de `POST v1/locations/reverse-geocode`. Si Google falla, los campos que no aporte PostGIS vienen a `null`. */
+export interface ReverseGeocodeResult {
+  address: string;
+  address_details: DealershipAddressDetailsResponse;
+}
+
 export interface Dealership {
   id: string;
   name: string;
@@ -18,6 +50,8 @@ export interface Dealership {
   address: string;
   lat?: number;
   lng?: number;
+  /** `null` cuando el concesionario aún no tiene dirección estructurada. */
+  address_details?: DealershipAddressDetailsResponse | null;
   is_featured: boolean;
   rating: number | null;
   max_listings: number;
@@ -44,6 +78,7 @@ export interface CreateDealershipPayload {
   address: string;
   lat: number;
   lng: number;
+  address_details?: DealershipAddressDetails | null;
   is_featured?: boolean;
   max_listings?: number;
   max_photos?: number;
