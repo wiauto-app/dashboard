@@ -34,6 +34,13 @@ interface MapPanToValueProps {
 
 const SELECTED_LOCATION_ZOOM = 13;
 
+/** Global que inyecta el script de Maps; opcional porque puede no haber cargado. */
+type WindowWithGoogleMaps = Window & {
+  google?: {
+    maps?: { event?: { clearInstanceListeners?: (instance: object) => void } };
+  };
+};
+
 const isMapInputValue = (
   value: Partial<MapInputValue>,
 ): value is MapInputValue =>
@@ -76,6 +83,13 @@ const MapInputInner = ({
   const [geolocationError, setGeolocationError] = useState<string | null>(null);
 
   const hasCoords = isMapInputValue(value);
+
+  // `onChange` suele llegar inline (nueva referencia en cada render). Guardado en
+  // un ref, el Autocomplete se crea una sola vez en vez de en cada render.
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
 
   const handleMapClick = useCallback(
     (event: MapMouseEvent) => {
@@ -149,16 +163,21 @@ const MapInputInner = ({
       const location = place.geometry?.location;
       if (!location) return;
       setGeolocationError(null);
-      onChange({ lat: location.lat(), lng: location.lng() });
+      onChangeRef.current({ lat: location.lat(), lng: location.lng() });
       if (searchInputRef.current && place.formatted_address) {
         searchInputRef.current.value = place.formatted_address;
       }
     });
 
     return () => {
-      listener.remove();
+      // Con una clave rechazada (InvalidKeyMapError) Google desactiva la API y
+      // `addListener` puede devolver `undefined`: la limpieza no debe romper.
+      listener?.remove();
+      (window as WindowWithGoogleMaps).google?.maps?.event?.clearInstanceListeners?.(
+        autocomplete,
+      );
     };
-  }, [placesLibrary, onChange]);
+  }, [placesLibrary]);
 
   return (
     <div className="flex flex-col gap-3" data-invalid={ariaInvalid}>
